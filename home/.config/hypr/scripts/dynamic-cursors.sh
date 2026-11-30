@@ -60,14 +60,24 @@ pin_para_hyprland_vivo() {
 
 compilar() {
     local pin
-    pin=$(pin_para_hyprland_vivo) || return 1
-    [ -n "$pin" ] || return 1
-    git -C "$REPO" fetch -q origin "$pin" 2>/dev/null
-    # -f: discards the old local patch before jumping to another commit.
-    git -C "$REPO" checkout -q -f "$pin" 2>/dev/null || return 1
-    # The pinned commit's toml does not carry its own pin (it is added later
-    # on main): always keep it up to date for the next lookup.
-    git -C "$REPO" checkout -q origin/main -- hyprpm.toml 2>/dev/null || true
+    pin=$(pin_para_hyprland_vivo)
+    if [ -n "$pin" ]; then
+        git -C "$REPO" fetch -q origin "$pin" 2>/dev/null
+        # -f: discards the old local patch before jumping to another commit.
+        git -C "$REPO" checkout -q -f "$pin" 2>/dev/null || return 1
+        # The pinned commit's toml does not carry its own pin (it is added later
+        # on main): always keep it up to date for the next lookup.
+        git -C "$REPO" checkout -q origin/main -- hyprpm.toml 2>/dev/null || true
+    else
+        # No pin yet for the running Hyprland (upstream hyprpm.toml lags behind
+        # new Hyprland releases by days/weeks): fall back to building against
+        # origin/main HEAD. It usually tracks the latest Hyprland API already,
+        # it just has not been pinned/tagged in hyprpm.toml yet. Worst case the
+        # build fails and we fall through to the "could not load" notification,
+        # same as before.
+        git -C "$REPO" fetch -q origin main 2>/dev/null
+        git -C "$REPO" checkout -q -f origin/main 2>/dev/null || return 1
+    fi
     # Re-applies the local PATCH in highres.cpp: the shake zoom must load
     # the SVG theme even with cursor:enable_hyprcursor turned off (off on
     # purpose: the NORMAL cursor is the usual XCursor).

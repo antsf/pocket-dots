@@ -211,8 +211,8 @@ export PATH="$HOME/.local/bin:$PATH"
 # Avoids duplicates when combining .profile, uv and manual reloads of .zshrc.
 #
 # The :A goes BEFORE the typeset -U on purpose. typeset -U deduplicates by
-# comparing STRINGS, and "/home/diego/.local/bin" and
-# "/home/diego/.local/share/../bin" are different strings pointing to the SAME
+# comparing STRINGS, and "/home/pgratg/.local/bin" and
+# "/home/pgratg/.local/share/../bin" are different strings pointing to the SAME
 # directory, so both survived (the second is added by the `. ~/.local/bin/env`
 # in ~/.profile). Every command the shell had not cached made one extra call
 # while looking for the executable.
