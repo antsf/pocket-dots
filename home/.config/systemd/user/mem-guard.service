@@ -1,0 +1,9 @@
+# Warns + kills safe-to-kill build daemons (gradle/kotlin/flutter_tester) when
+# combined RAM+swap usage crosses 75%, before systemd-oomd is forced to kill
+# something disruptive (e.g. quickshell) at its own 90% swap threshold.
+[Unit]
+Description=Proactive memory-pressure guard (kills build daemons early)
+
+[Service]
+Type=oneshot
+ExecStart=%h/.config/hypr/scripts/mem-guard.sh
