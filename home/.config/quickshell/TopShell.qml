@@ -37,7 +37,6 @@ Scope {
     readonly property color notchColor: Colors.notchTint(Config.notchColor)
     readonly property int sideMargin: Config.sideMargin
     readonly property int flare: Config.flare           // radius of the inverted top corner
-    readonly property int roundMax: Config.roundMax     // the notch's bottom radius
     // Island mode: the pill comes away from the edge and is rounded on all
     // four sides. The gap above comes out of the reserved band, so it still
     // covers no windows.
@@ -45,7 +44,6 @@ Scope {
     // A single source: the panels that compute their exact height (the
     // launcher) subtract it via ShellState, so the gap is defined there.
     readonly property real topGap: ShellState.notchTopGap
-    readonly property real kArc: 0.5523
 
     // Optional veil under the bar. 0 = bar 100 % transparent (the default).
     readonly property real scrimAlpha: Config.scrimAlpha
@@ -135,6 +133,7 @@ Scope {
     GlobalShortcut { name: "calendar"; description: "Month calendar"; onPressed: ShellState.togglePanel("calendar") }
     GlobalShortcut { name: "github"; description: "GitHub activity"; onPressed: ShellState.togglePanel("github") }
     GlobalShortcut { name: "poke"; description: "Pokémon team"; onPressed: ShellState.togglePanel("poke") }
+    GlobalShortcut { name: "album"; description: "Sticker album"; onPressed: ShellState.togglePanel("album") }
     GlobalShortcut { name: "bar"; description: "Hide/show the bar and notch"; onPressed: root.shown = !root.shown }
     GlobalShortcut {
         name: "notchstyle"
@@ -153,6 +152,7 @@ Scope {
         function system(): void { ShellState.togglePanel("system"); }
         function github(): void { ShellState.togglePanel("github"); }
         function poke(): void { ShellState.togglePanel("poke"); }
+        function album(): void { ShellState.togglePanel("album"); }
         function settings(): void { ShellState.toggleSettings(); }
         // Settings opened straight on the shortcut map: the same as Super+K.
         function keys(): void { ShellState.openSettingsAt("keys"); }
@@ -326,7 +326,8 @@ Scope {
             // once the layer has settled.
             HyprlandFocusGrab {
                 windows: [win]
-                active: ShellState.open && root.grabArmed && win.primary
+                // Not the album: its pages are on another window, that has its own.
+                active: ShellState.open && ShellState.panel !== "album" && root.grabArmed && win.primary
                 onCleared: ShellState.closePanel()
             }
 
@@ -1022,8 +1023,8 @@ Scope {
                     focus: true
                     Keys.onEscapePressed: function (e) { ShellState.closePanel(); e.accepted = true; }
 
-                    width: root.island ? nw : nw + 2 * root.flare
-                    height: nh - notch.gap
+                    width: root.island ? bw : bw + 2 * root.flare
+                    height: bh - notch.gap
                     x: (surface.width - width) / 2
                     y: notch.gap
 
@@ -1036,72 +1037,27 @@ Scope {
                     // slack, follows it and overshoots a little on landing. The
                     // notch OPENS -- first it widens, then it drops -- instead of
                     // inflating all at once. It is textbook squash & stretch,
-                    // and rb (the rounding of the bottom corners) is computed
-                    // from height too, so the shape curves by itself along the
-                    // way.
+                    // and the rounding of the bottom corners is computed from
+                    // height too (NotchShape), so the shape curves by itself
+                    // along the way.
                     Behavior on nw { SpringAnimation { spring: Appearance.sprTight; damping: Appearance.dmpTight; epsilon: Appearance.eppPx } }
                     Behavior on nh { SpringAnimation { spring: Appearance.sprLoose; damping: Appearance.dmpLoose; epsilon: Appearance.eppPx } }
 
                     readonly property real fl: root.flare
-                    readonly property real rb: Math.max(6, Math.min(root.roundMax, height - fl - 1))
 
-                    // ---- island mode: a pill rounded on all four sides ----
-                    Rectangle {
-                        anchors.fill: parent
-                        visible: root.island
-                        radius: Math.min(root.roundMax, height / 2)
-                        color: root.notchColor
-                    }
+                    // The sticker album (PeelAlbum.qml). What lies on its page is
+                    // drawn by another window, which has to know where the notch
+                    // is at every frame; and the notch makes room when a sticker
+                    // comes near, on top of whatever size its face has.
+                    readonly property bool seen: win.visible && !win.fsHidden
+                    readonly property var slot: PeelState.slots[screenName] ?? null
+                    readonly property real bw: nw + (slot ? slot.slotW : 0)
+                    readonly property real bh: nh + (slot ? slot.slotH : 0)
+                    property string screenName: ""
+                    Component.onCompleted: { screenName = win.modelData.name; PeelState.notchIs(screenName, notch); }
+                    Component.onDestruction: PeelState.notchGone(screenName, notch)
 
-                    // ---- notch mode: top corners INVERTED against the edge ----
-                    Shape {
-                        anchors.fill: parent
-                        visible: !root.island
-                        preferredRendererType: Shape.CurveRenderer
-                        antialiasing: true
-
-                        ShapePath {
-                            id: sp
-                            fillColor: root.notchColor
-                            strokeWidth: 0
-                            strokeColor: "transparent"
-
-                            readonly property real fl: notch.fl
-                            readonly property real rb: notch.rb
-                            readonly property real w: notch.nw
-                            readonly property real h: notch.height
-                            readonly property real k: root.kArc
-                            readonly property real ik: 1 - k
-
-                            startX: 0; startY: 0
-                            // inverted top-left corner
-                            PathCubic {
-                                control1X: sp.fl * sp.k; control1Y: 0
-                                control2X: sp.fl;        control2Y: sp.fl * sp.ik
-                                x: sp.fl;                y: sp.fl
-                            }
-                            PathLine { x: sp.fl; y: sp.h - sp.rb }
-                            PathCubic {
-                                control1X: sp.fl;                 control1Y: sp.h - sp.rb * sp.ik
-                                control2X: sp.fl + sp.rb * sp.ik; control2Y: sp.h
-                                x: sp.fl + sp.rb;                 y: sp.h
-                            }
-                            PathLine { x: sp.fl + sp.w - sp.rb; y: sp.h }
-                            PathCubic {
-                                control1X: sp.fl + sp.w - sp.rb * sp.ik; control1Y: sp.h
-                                control2X: sp.fl + sp.w;                 control2Y: sp.h - sp.rb * sp.ik
-                                x: sp.fl + sp.w;                         y: sp.h - sp.rb
-                            }
-                            PathLine { x: sp.fl + sp.w; y: sp.fl }
-                            // inverted top-right corner
-                            PathCubic {
-                                control1X: sp.fl + sp.w;                control1Y: sp.fl * sp.ik
-                                control2X: sp.fl + sp.w + sp.fl * sp.k; control2Y: 0
-                                x: sp.fl + sp.w + sp.fl;                y: 0
-                            }
-                            PathLine { x: 0; y: 0 }
-                        }
-                    }
+                    NotchShape { anchors.fill: parent }
 
                     // Delay before opening the "peek": if you only pass the mouse
                     // over it, the notch does not move.
@@ -1116,14 +1072,24 @@ Scope {
                     MouseArea {
                         anchors.fill: parent
                         hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                         cursorShape: Qt.PointingHandCursor
                         onEntered: if (Config.hoverPreview) dwell.restart()
                         onExited: { dwell.stop(); ShellState.hovered = false; }
                         onClicked: function (m) {
                             if (m.button === Qt.RightButton && ShellState.player)
                                 ShellState.player.isPlaying ? ShellState.player.pause() : ShellState.player.play();
+                            // Only with the notch at rest: the panels take the left
+                            // button in their gaps, and this one would go through.
+                            else if (m.button === Qt.MiddleButton) { if (!ShellState.open) ShellState.togglePanel("album"); }
                             else ShellState.togglePanel("control");
+                        }
+                        // Held down, it swallows every sticker that is about. With
+                        // none, holding is a click like any other.
+                        pressAndHoldInterval: 500
+                        onPressAndHold: function (m) {
+                            m.accepted = m.button === Qt.LeftButton && PeelState.out > 0;
+                            if (m.accepted) PeelState.pocket();
                         }
                         // Two axes, two things. The vertical one was all there was
                         // and it is unchanged (volume); the horizontal one did
@@ -1153,7 +1119,7 @@ Scope {
                         mode: win.faceMode
                         x: root.island ? 0 : notch.fl
                         y: 0
-                        width: notch.nw
+                        width: notch.bw
                         height: notch.height
                         clip: true
                     }

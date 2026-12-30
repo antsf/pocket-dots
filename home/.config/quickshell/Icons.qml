@@ -57,6 +57,8 @@ Singleton {
     readonly property string eyedropper: "󰈋" // md-eyedropper_variant U+F020B
     readonly property string ocr: "󱄽"        // md-text_recognition U+F113D
     readonly property string screenshot: "󰹑" // md-monitor_screenshot U+F0E51
+    readonly property string peel: "󱍤"        // md-sticker U+F1364
+    readonly property string album: "󰋪"       // md-image-album U+F02EA
     readonly property string wallpaper: "󰸉"  // md-wallpaper U+F0E09
     readonly property string cog: "󰢻"        // md-cog_outline U+F08BB
     readonly property string grid: "󱇙"       // md-view_grid_outline U+F11D9

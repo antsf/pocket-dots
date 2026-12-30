@@ -3773,6 +3773,30 @@ phase_final() {
         fi
     fi
 
+    # The eye of the stickers: what finds the things on the frozen screen.
+    # Without it Super+S only says what to run. It is offered and not done
+    # quietly because of its Python, ~450 MB unless the wallpaper transitions
+    # have already brought theirs.
+    local eye="${XDG_DATA_HOME:-$HOME/.local/share}/peel"
+    if [ -s "$eye/models/encoder.onnx" ] && [ -x "$eye/venv/bin/python" ]; then
+        skip "the eye of the stickers is already set up"
+    elif [ ! -x "$HOME/.local/bin/peel" ]; then
+        warn "peel is missing; run the 'config' phase first"
+    elif [ "$DRY" = 1 ]; then
+        skip "would offer to set up the eye of the stickers (28 MB, and ~450 MB of Python if there is none)"
+    else
+        warn "Super+S peels things off the screen; the eye that finds them is 28 MB, and ~450 MB of Python if there is none"
+        if ask "set it up now?"; then
+            if "$HOME/.local/bin/peel" install 2>&1 | sed 's/^/       /'; then
+                ok "the eye of the stickers is set up"
+            else
+                warn "it could not be set up; run 'peel install' to see why, it goes on where it left off"
+            fi
+        else
+            skip "skipped; run 'peel install' whenever you like"
+        fi
+    fi
+
     # The Game Boy clock face. This one is NOT a download we can offer, and the
     # reason is worth spelling out rather than leaving as a silent gap.
     #

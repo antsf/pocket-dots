@@ -23,6 +23,7 @@ lives on your windows.
 [The notch](#the-notch-is-the-interface) ·
 [Colours](#change-the-wallpaper-change-everything) ·
 [Panels](#everything-unfolds-out-of-it) ·
+[Stickers](#peel-anything-off-the-screen) ·
 [The team](#a-team-of-six) ·
 [Install](#install) ·
 [Keys](#keys) ·
@@ -96,6 +97,32 @@ workspaces slide in as stacks of their real windows, as on macOS; click one to
 go there. <kbd>Super</kbd> <kbd>Shift</kbd> <kbd>Tab</kbd> or Settings turns it
 on and off.
 
+## Peel anything off the screen
+
+<img src="media/peel.webp" width="100%" alt="The screen freezes and everything on it gets the white edge of a sticker. Pikachu peels out of its terminal and sticks to the wallpaper, Hokusai's great wave; then the wallpaper itself comes off by a corner, like a tablecloth, with Van Gogh's cypresses underneath and the terminals in their colours; and Pikachu goes into the island, and from there onto another window">
+
+<kbd>Super</kbd> <kbd>S</kbd>, and the screen freezes and **everything on it is a
+sticker**: a window, the character in the wallpaper, the pokémon in a terminal,
+whatever you point at. Drag it and it peels off like vinyl; let go and it stays
+where you leave it. On a window, it goes wherever the window goes; on the
+wallpaper, it stays behind them all. A window goes on running, the pokémon goes
+on moving, and tomorrow the stickers are still there.
+
+**The notch is the album.** Leave something on it and it is saved, to be taken
+out again as many times as you like. <kbd>Super</kbd> <kbd>Alt</kbd>
+<kbd>S</kbd> opens it; hold the notch down and it swallows everything that is
+stuck about.
+
+**Pull at the bare wallpaper** and the whole screen comes off like a tablecloth,
+with another wallpaper underneath, and the colours follow.
+
+The wheel changes the size, a throw gets rid of it, <kbd>Esc</kbd> leaves.
+`peel install` sets up the eye that finds the things: MobileSAM, on the
+processor, so nothing leaves the machine. It is 28 MB, and about 450 more for
+its Python unless the wallpaper transitions have already brought one. The
+character in the wallpaper comes off whole thanks to the outline of those
+transitions, so for that one run `wallfx instalar` too.
+
 ## A team of six
 
 <img src="media/team.webp" width="100%" alt="The team: six pokémon with their types and levels, the trainer's contributions and streak, the badges, and the switches for Exp. Share and for walking the desktop">
@@ -132,10 +159,11 @@ first, and running it again changes only what changed. `system` copies
 `system/etc/` into `/etc`, keeping each original as `<file>.before-dotfiles`.
 It also detects your graphics card and installs its drivers, enables the
 services in `packages/services.txt`, makes zsh your shell and downloads the
-pokémon sprites, about 270 MB, which are not in git. It asks for `sudo` once,
-at the start. It never installs a kernel, a bootloader or microcode, and never
-edits `/boot`, the bootloader or your partitions: the only thing that can land
-in `/boot` is what your own kernel's upgrade writes during `pacman -Syu`.
+pokémon sprites, about 270 MB, which are not in git. It offers to set up the
+eye of the stickers too. It asks for `sudo` once, at the start. It never
+installs a kernel, a bootloader or microcode, and never edits `/boot`, the
+bootloader or your partitions: the only thing that can land in `/boot` is what
+your own kernel's upgrade writes during `pacman -Syu`.
 
 **What it leaves as it found it.** A package that collides with one you
 already have (`tldr` and `tealdeer`, PulseAudio and `pipewire-pulse`, an
@@ -202,6 +230,7 @@ Settings. The ones to learn first:
 | <kbd>Super</kbd> <kbd>D</kbd> | Control Centre |
 | <kbd>Super</kbd> <kbd>Shift</kbd> <kbd>W</kbd> | wallpaper picker |
 | <kbd>Super</kbd> <kbd>Tab</kbd> | workspace map |
+| <kbd>Super</kbd> <kbd>S</kbd> | peel things off the screen; with <kbd>Alt</kbd>, the album |
 | <kbd>Super</kbd> <kbd>Shift</kbd> <kbd>O</kbd> | the team |
 | <kbd>Super</kbd> <kbd>N</kbd> | notch or island |
 | <kbd>Super</kbd> <kbd>1</kbd> … <kbd>0</kbd> | a workspace; with <kbd>Shift</kbd>, the window goes with you |
@@ -218,6 +247,7 @@ Settings. The ones to learn first:
 | Colours | pywal | `home/.config/hypr/set-wallpaper.sh`, `home/.config/wal` |
 | Wallpaper | awww | `home/.config/hypr/awww-start.sh` |
 | Wallpaper transitions | Quickshell and a shader, BiRefNet for the outline | `home/.config/quickshell/WallpaperFx.qml`, `home/.local/bin/wallfx` |
+| Stickers | Quickshell and four shaders, MobileSAM to find the things | `home/.config/quickshell/Peel.qml`, `home/.local/bin/peel` |
 | Lock screen | hyprlock | `home/.config/hypr/hyprlock.conf` |
 | Login | SDDM, with the hyprisland theme | `home/.config/sddm-hyprisland` |
 | Terminal | kitty, zsh with powerlevel10k | `home/.config/kitty`, `home/.config/zshrc.d` |
@@ -231,7 +261,7 @@ Settings. The ones to learn first:
 
 ## The long version
 
-The shell documents itself in about 1 400 lines — every decision, every
+The shell documents itself in about 1 500 lines — every decision, every
 measurement, every trap that cost an evening:
 **[English](home/.config/quickshell/README.en.md)** ·
 **[Castellano](home/.config/quickshell/README.md)**
@@ -240,7 +270,8 @@ measurement, every trap that cost an evening:
 
 **GPL-3.0 for the code and configuration here** — see [LICENSE](LICENSE). Third
 party material keeps its own licence and is not relicensed by that line: the
-Google Sans Flex package is OFL-1.1, the yazi flavour is MIT, and the
+Google Sans Flex package is OFL-1.1, the yazi flavour is MIT, the small half of
+MobileSAM in `home/.local/lib/peel` is Apache-2.0, and the
 [wallpapers are not mine](home/Pictures/wallpapers/SOURCES.md).
 
 ## Credits
@@ -251,6 +282,7 @@ Google Sans Flex package is OFL-1.1, the yazi flavour is MIT, and the
 - [surface-dots](https://github.com/snes19xx/surface-dots) · Tide-island
 - [wl_shimeji](https://github.com/CluelessCatBurger/wl_shimeji) · [Eevee by cachomon](https://sprites.shimejis.xyz/directory/pokemon-eevee-by-cachomon)
 - [PokeAPI](https://pokeapi.co) · [plymouth-pokemon](https://github.com/realChesta/plymouth-pokemon)
+- [MobileSAM](https://github.com/ChaoningZhang/MobileSAM), in [Acly's ONNX export](https://huggingface.co/Acly/MobileSAM) — Apache-2.0
 - [hypr-dynamic-cursors](https://github.com/VirtCode/hypr-dynamic-cursors) · [termspot](https://github.com/fdeox/termspot) · [Bibata](https://github.com/rtgiskard/bibata_cursor)
 
 Standing on [Hyprland](https://hypr.land), [Quickshell](https://quickshell.org),
@@ -261,8 +293,12 @@ label, on the player's cover and in the repaint loop, are Andreas Achenbach's
 [*Sunset after a Storm on the Coast of
 Sicily*](https://www.metmuseum.org/art/collection/search/437975) (1853) and
 Johan Christian Dahl's [*An Eruption of
-Vesuvius*](https://www.metmuseum.org/art/collection/search/438159) (1824), both
-public domain at The Met.
+Vesuvius*](https://www.metmuseum.org/art/collection/search/438159) (1824). In the
+stickers' loop they are Hokusai's [*Under the Wave off
+Kanagawa*](https://www.metmuseum.org/art/collection/search/45434) (about
+1830–32) and Van Gogh's [*Wheat Field with
+Cypresses*](https://www.metmuseum.org/art/collection/search/436535) (1889). All
+four are public domain at The Met.
 
 Pokemon is a trademark of Nintendo, Creatures Inc. and GAME FREAK inc. This is a
 personal desktop configuration and is not affiliated with them.

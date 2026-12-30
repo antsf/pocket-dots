@@ -15,4 +15,5 @@ Scope {
     MediaControls {}
     WallpaperPicker {}
     WallpaperFx {}      // wallpaper transitions, drawn here instead of by awww
+    Peel {}             // peel things off the screen; the notch keeps them
 }

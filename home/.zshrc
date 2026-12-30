@@ -323,6 +323,9 @@ pokefetch() {
     printf "\0338"                                  # back to the top
     printf "\033[2B"                                # moves ONLY the sprite down 2 rows (centres it against the info)
     kitten icat --align left --loop -1 "$play" 2>/dev/null   # animated gif on the left (non-blocking)
+    # Which one this terminal shows: peeled off the screen (Super+S), it goes on moving.
+    [[ -n $XDG_RUNTIME_DIR && -n $TTY ]] && mkdir -p "$XDG_RUNTIME_DIR/pokefetch" \
+      && print -r -- "$play" >| "$XDG_RUNTIME_DIR/pokefetch/pts-${TTY:t}"
     printf "\0338"                                  # back to the top again
     printf "\033[%dB" $n                            # down n rows -> below the info
     return

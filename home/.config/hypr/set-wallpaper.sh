@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# set-wallpaper.sh <image> [--paleta-de <image>] — changes the wallpaper and
-# re-themes EVERYTHING (pywal) live.
+# set-wallpaper.sh <image> [--paleta-de <image>] [--ya-puesto <output>] —
+# changes the wallpaper and re-themes EVERYTHING (pywal) live.
 #
 # Normally the palette comes from the wallpaper itself, where it has always come
 # from. --paleta-de breaks that link on purpose: the wallpaper is one image and
@@ -8,6 +8,11 @@
 # the creature rules -its artwork gives the palette- and the wallpaper is just
 # the collection's best match. Everything else in this script -the eleven
 # reloads, the lock, the lock-screen background, the bar strip- is shared as is.
+#
+# --ya-puesto: on that output the change has been seen already. Somebody has
+# pulled the whole screen off (Peel.qml) and this image was underneath; the shell
+# is holding it up there until awww has it too, so there it goes in without a
+# transition and before anything else.
 set -uo pipefail
 
 # The one notification here follows the rice language, like the other scripts.
@@ -15,6 +20,7 @@ set -uo pipefail
 
 IMG=""
 PALETA=""
+PUESTO=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --paleta-de)
@@ -22,8 +28,13 @@ while [ $# -gt 0 ]; do
       [ -z "$PALETA" ] && { echo "$(tr_ "--paleta-de necesita una imagen" "--paleta-de requires an image" "--paleta-de richiede un'immagine")"; exit 1; }
       shift 2
       ;;
+    --ya-puesto)
+      PUESTO="${2:-}"
+      [ -z "$PUESTO" ] && { echo "$(tr_ "--ya-puesto necesita una salida" "--ya-puesto requires an output" "--ya-puesto richiede un'uscita")"; exit 1; }
+      shift 2
+      ;;
     -h|--help)
-      echo "$(tr_ "uso: set-wallpaper.sh <imagen> [--paleta-de <imagen>]" "usage: set-wallpaper.sh <image> [--paleta-de <image>]" "uso: set-wallpaper.sh <immagine> [--paleta-de <immagine>]")"; exit 0
+      echo "$(tr_ "uso: set-wallpaper.sh <imagen> [--paleta-de <imagen>] [--ya-puesto <salida>]" "usage: set-wallpaper.sh <image> [--paleta-de <image>] [--ya-puesto <output>]" "uso: set-wallpaper.sh <immagine> [--paleta-de <immagine>] [--ya-puesto <uscita>]")"; exit 0
       ;;
     *)
       [ -z "$IMG" ] && IMG="$1" || { echo "$(tr_ "argumento de sobra: $1" "Unexpected argument: $1" "argomento di troppo: $1")"; exit 1; }
@@ -32,7 +43,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[ -z "$IMG" ] && { echo "$(tr_ "uso: set-wallpaper.sh <imagen> [--paleta-de <imagen>]" "usage: set-wallpaper.sh <image> [--paleta-de <image>]" "uso: set-wallpaper.sh <immagine> [--paleta-de <immagine>]")"; exit 1; }
+[ -z "$IMG" ] && { echo "$(tr_ "uso: set-wallpaper.sh <imagen> [--paleta-de <imagen>] [--ya-puesto <salida>]" "usage: set-wallpaper.sh <image> [--paleta-de <image>] [--ya-puesto <output>]" "uso: set-wallpaper.sh <immagine> [--paleta-de <immagine>] [--ya-puesto <uscita>]")"; exit 1; }
 [ -f "$IMG" ] || { echo "$(tr_ "no existe: $IMG" "Does not exist: $IMG" "non esiste: $IMG")"; exit 1; }
 IMG="$(realpath -- "$IMG")" || exit 1
 
@@ -66,7 +77,8 @@ fi
 # terminals would wear the new colours over the old wallpaper while it waits.
 # This way the whole desktop changes at once, as always.
 eleccion=""
-[ -x "$HOME/.local/bin/wallfx" ] && eleccion="$("$HOME/.local/bin/wallfx" elige "$IMG" 2>/dev/null 9>&-)"
+[ -n "$PUESTO" ] && { awww img "$IMG" --outputs "$PUESTO" --transition-type none >/dev/null 2>&1 || true; }
+[ -z "$PUESTO" ] && [ -x "$HOME/.local/bin/wallfx" ] && eleccion="$("$HOME/.local/bin/wallfx" elige "$IMG" 2>/dev/null 9>&-)"
 
 # --saturate 0.5: raises the palette's saturation for more vivid colours (0.4 gentle, 0.6 strong, remove it for the original)
 # $PALETA is $IMG unless --paleta-de was passed (pokémon mode).
@@ -203,7 +215,11 @@ fi
 # changes on its own with a plain fade, as before but without the lottery.
 OLD_IMG="$(awww query 2>/dev/null | sed -n 's/.*currently displaying: image: //p' | head -n1)"
 wallfx_ok=""
-if [ -n "$OLD_IMG" ] && [ -f "$OLD_IMG" ] && [ -n "$eleccion" ]; then
+if [ -n "$PUESTO" ]; then      # that one is done; the other screens, if there are any, with a plain fade
+  otras="$(hyprctl monitors -j 2>/dev/null | jq -r --arg o "$PUESTO" '[.[].name | select(. != $o)] | join(",")' 2>/dev/null)"
+  [ -z "$otras" ] || awww img "$IMG" --outputs "$otras" --transition-type fade --transition-duration 0.5 >/dev/null 2>&1 || true
+  wallfx_ok=1
+elif [ -n "$OLD_IMG" ] && [ -f "$OLD_IMG" ] && [ -n "$eleccion" ]; then
   read -r wfx_kind wfx_map wfx_line <<<"$eleccion"
   [ "$(qs ipc call wallfx play "$OLD_IMG" "$IMG" "$wfx_kind" "$wfx_map" "${wfx_line:-$wfx_map}" 2>/dev/null)" = ok ] \
     && wallfx_ok=1
