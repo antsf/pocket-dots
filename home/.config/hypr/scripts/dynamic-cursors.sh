@@ -84,6 +84,11 @@ compilar() {
     # If upstream changes that line, the sed does not match and it builds
     # WITHOUT the patch (blurry but working zoom) — better than not building.
     sed -i 's/ || !\*PUSEHYPRCURSOR//' "$REPO/src/highres.cpp" 2>/dev/null || true
+    # Always from scratch: the Makefile does not track the system headers, so
+    # after a library bump (hyprgraphics, aquamarine...) with the same Hyprland
+    # commit it would keep the old main.o, and with it the old ABI string:
+    # "version mismatch" on every login.
+    make -s -C "$REPO" clean >/dev/null 2>&1
     make -s -C "$REPO" all >/dev/null 2>&1
 }
 
