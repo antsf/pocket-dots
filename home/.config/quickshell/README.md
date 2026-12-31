@@ -131,8 +131,9 @@ deslizador de muestras emite en cada píxel del arrastre y no tiene señal de
   batería/UPower/CPU/RAM, red,
   bluetooth, pacman, swaync, cafeína, **y la máquina de estados del notch**.
   UI cero.
-- **`TopShell.qml`** — la ventana única: la forma del notch, la máscara, el
-  contenido de la barra, el manejo de pantalla completa.
+- **`TopShell.qml`** — la ventana única: la máscara, el contenido de la barra, el
+  manejo de pantalla completa. La forma del notch está en **`NotchShape.qml`**,
+  porque a las pegatinas les hace falta otra (ver abajo).
 - **`NotchContent.qml`** — lo que se ve dentro del notch en cada modo.
 - **`Config.qml`** (singleton) — ajustes persistentes; lo que antes eran
   constantes cocidas.
@@ -140,7 +141,7 @@ deslizador de muestras emite en cada píxel del arrastre y no tiene señal de
   `StyledText`, `PillButton`, `Card`.
 - **Diseño**: `Colors` (pywal + semánticos), `Appearance` (tokens), `Icons`.
 - **Entrypoint**: `shell.qml` → `TopShell` + `SettingsWindow` + `MediaControls`
-  + `WallpaperPicker` + `WallpaperFx`. (El `Overview` de pantalla completa se retiró el
+  + `WallpaperPicker` + `WallpaperFx` + `Peel`. (El `Overview` de pantalla completa se retiró el
   6-ago-2026: ahora es una cara del notch, `OverviewPanel.qml`.) Autostart: `quickshell.service` (unidad de
   usuario, supervisada; ya NO `exec-once`). Para reiniciar la shell usa
   `systemctl --user restart quickshell`, no `pkill`: systemd la relanzaria
@@ -196,6 +197,89 @@ Los fondos en los que el modelo recorta algo que no es un personaje (un puente,
 un edificio) se apuntan en `~/.config/wallfx/sin-perfil`, uno por línea.
 Duraciones y curva en `motion-language.md`, escalón ESCENA.
 
+## Despegar cosas de la pantalla (`Peel.qml`)
+
+`Super+S` congela la pantalla, y desde ese momento todo lo que hay en ella es una
+pegatina. Lo que se puede hacer con ellas está al principio de `Peel.qml`, y
+quién es quién entre los quince ficheros; aquí va el porqué de que esté hecho
+así.
+
+**La pantalla congelada es una foto.** La hace `grim`, y las ventanas siguen
+viviendo debajo. Esa misma foto es lo que mira el ojo, de donde se recortan las
+pegatinas y lo que se despega si alguien tira del fondo.
+
+**Lo que es fácil de saber no se adivina.** Las ventanas las dice Hyprland. Los
+personajes del fondo salen del contorno que ya recortó `wallfx`. Los pokémon, de
+una nota: `pokefetch` apunta qué animación está enseñando cada terminal
+(`$XDG_RUNTIME_DIR/pokefetch/pts-N`) y esa animación se busca en la foto, así que
+el contorno es el exacto y se sabe por qué fotograma va. Todo lo demás se le
+pregunta a MobileSAM (`scripts/peel-eye.py`), empezando por lo que está más cerca
+del puntero. Al coger una pegatina, el modelo vuelve a mirar de cerca y el borde
+se afina mientras ya va de camino.
+
+**Lo que estaba vivo sigue vivo.** La pegatina de una ventana es una copia en
+directo, y la de verdad, que lleva la etiqueta `peeled`, no se ve ni coge el foco
+hasta que se guarda la pegatina (regla `despegada`). El shell quita esas
+etiquetas al arrancar: si alguna vez muere a medias, ninguna ventana se queda
+escondida. El pokémon se va de su terminal, y vuelve a ella cuando se guarda su
+pegatina, si no se ha escrito nada desde entonces.
+
+**Hay dos capas.** Lo que está pegado en el fondo va detrás de las ventanas
+(`PeelDesk.qml`, capa Bottom) y lo demás por delante (`PeelWindow.qml`), donde el
+puntero solo se para si hay una pegatina. Lo que está pegado en una ventana va
+con ella, también a otra pantalla. Hyprland no avisa de que una ventana se está
+arrastrando, así que se le pregunta: una vez por segundo mientras haya algo
+pegado en alguna, veinte si es la que se está usando, y en cada fotograma
+mientras se mueve. Y como cuando la respuesta llega a la pantalla ya es de hace
+dos fotogramas, la pegatina se pinta donde va a estar la ventana
+(`PeelFollow.qml`).
+
+**Mañana siguen ahí**: las del fondo donde estaban, y las de una ventana en la
+primera igual que se abra. Una ventana que estuviera fuera de su sitio vuelve a
+él, y lo que tuviera pegado se queda en el fondo.
+
+**El notch es el álbum**, y no una ventana que se le parece. Su forma está en un
+fichero propio (`NotchShape.qml`) porque con la pantalla congelada el de verdad
+queda debajo de la foto, y encima se pinta un doble que lo copia fotograma a
+fotograma. `PeelState.qml` es todo lo que saben el uno del otro: cuánto se abre
+el notch cuando se le acerca algo y qué tamaño tiene el álbum.
+
+**El mantel** trae otro fondo de `~/Pictures/wallpapers`. El ojo lo elige antes
+de que nadie tire, para que ya esté ahí con la primera rendija. Luego el shell
+llama a `set-wallpaper.sh --ya-puesto SALIDA`: en esa pantalla awww lo pone sin
+transición, porque la transición ha sido la mano, y la paleta va detrás como
+siempre.
+
+**Lo que tarda**, en el portátil en que está hecho (i5-1135G7, 1080p): las
+ventanas tienen su borde a los 60 ms de pulsar la tecla y los pokémon a los 200,
+o a los 600 si el ojo estaba cerrado. Con una pegatina en la mano va a 60 fps. El
+ojo se abre con el primer `Super+S`, ocupa unos 700 MB y se cierra a los tres
+minutos sin usarlo.
+
+`peel install` prepara el ojo: un Python propio (o el de `wallfx`, si ya está) y
+la mitad grande de MobileSAM, que se descarga y se comprueba. La pequeña está en
+el repo, porque [hubo que cambiarla para que fuera lo bastante
+rápida](../../.local/lib/peel/README.md). Todo corre en el procesador y nada sale
+del equipo.
+
+```
+~/.local/share/peel/      los modelos, y album/
+~/.local/state/peel/      lo que hay pegado en cada pantalla, para mañana
+~/.cache/peel/            lo que se puede volver a hacer: se puede borrar
+$XDG_RUNTIME_DIR/peel/    la foto y los recortes, en memoria
+```
+
+Para probarlo sin congelar tu pantalla, en pantallas virtuales (`hyprctl output
+create headless`):
+
+```
+PEEL_ONLY=HEADLESS-2 qs -p ~/.config/quickshell/Peel.qml
+qs ipc -p ~/.config/quickshell/Peel.qml call peel toggle
+```
+
+Eso es `Peel.qml` a solas, sin notch y sin atajos, y ahí el fondo del resto del
+escritorio se queda como está.
+
 ## Reparto de responsabilidades
 
 **Regla: cada dato tiene UN solo sitio.** Si algo está en el notch, no se repite
@@ -241,7 +325,9 @@ tranquilo está vacía del todo:
 | `idle` | — | **solo la hora**, centrada | 140 × **32** |
 
 Gestos: **rueda vertical** = volumen · **rueda horizontal** = cambiar de
-escritorio · **clic derecho** = play/pause · **clic** = centro de control.
+escritorio · **clic derecho** = play/pause · **clic** = centro de control ·
+**clic central** = el álbum de pegatinas · **mantener pulsado** = se traga las
+pegatinas que haya por ahí.
 
 La rueda horizontal (6-ago-2026, idea adaptada de Tide-island) **acumula**: un
 panel táctil manda decenas de eventos por gesto, así que sin acumular un arrastre
@@ -266,7 +352,10 @@ un panel nuevo son tres pasos**: un valor más en `panel`, su tamaño en
 
 **Paneles actuales**: `MediaPanel.qml`, `LauncherPanel.qml`, `ControlPanel.qml`,
 `NetworkPanel.qml`, `PowerPanel.qml`, `BluetoothPanel.qml`, `OverviewPanel.qml`,
-`CalendarPanel.qml`, `GithubPanel.qml`.
+`CalendarPanel.qml`, `GithubPanel.qml`. Y `PeelAlbum.qml`, el álbum de
+pegatinas, que es la excepción: su cara está vacía aquí, y lo que hay en ella lo
+pinta `PeelWindow.qml`, para que una pegatina no cambie de ventana entre la
+página y la mano.
 
 #### El calendario (`CalendarPanel.qml`)
 
@@ -901,7 +990,7 @@ de `/sys/class/power_supply/<batería>/cycle_count`; `<batería>` viene de
 publica un campo, su fila se oculta o dice «calculando», sin inventar un cero.
 
 ## Ajustes rápidos
-En `TopShell.qml`: `notchColor`, `sideMargin`, `flare`, `roundMax`, y
+En Ajustes › Apariencia (`Config.qml`): `notchColor`, `sideMargin`, `flare`, `roundMax`, y
 `scrimAlpha` (0 por defecto = barra 100 % transparente; súbelo a ~0.35 si con
 fondos muy claros no lees bien los glifos).
 En `ShellState.qml`: `bandH` y los tamaños de cada modo (`notchW` / `notchH`).
@@ -1179,7 +1268,8 @@ qs ipc call notch toggle
 `Super+Tab` mapa de escritorios · `Super+N` alterna **notch ↔ isla** (sin aviso de texto: que la forma cambie ya
 es la confirmación) · `Super+A` (o `Super+,`) Ajustes · `Super+R` lanzador · `Super+D` centro de control · `Super+Shift+D` estado del equipo · `Super+Shift+E` o la tecla de
 encendido → menú de encendido · `Super+W` ocultar/mostrar todo · `Super+G`
-recarga (`reload.sh`).
+recarga (`reload.sh`) · `Super+S` despegar cosas de la pantalla · `Super+Alt+S`
+el álbum de pegatinas (o clic central en el notch).
 
 `Super+Shift+V` abre el lanzador ya en `#` (portapapeles) y `Super+Alt+Space` en
 `>` (acciones). Tienen atajo propio los dos modos que **ya lo tenían cuando eran
@@ -1205,6 +1295,11 @@ qs ipc call notch current      # qué panel está abierto (vacío si ninguno)
 qs ipc call notch restore NOMBRE  # reabrir ese panel
 qs ipc call notch btask confirm|display|authorize NOMBRE CODIGO TECLEADOS
 qs ipc call notch btclear      # quitar la cara de emparejamiento
+qs ipc call notch album        # abrir/cerrar el álbum de pegatinas
+qs ipc call peel toggle        # congelar la pantalla, o soltarla
+qs ipc call peel pocket        # meter en el álbum todo lo que haya pegado por ahí
+qs ipc call peel clear         # quitarlo todo, sin guardarlo
+qs ipc call peel state         # qué está haciendo
 ```
 `btask`/`btclear` no son para usarlas a mano: las llama
 `scripts/bt-agent.py` (ver «Emparejar por Bluetooth»). Sirven para VER la cara
@@ -1222,6 +1317,12 @@ congelar y lo devuelve al terminar: hacer una captura ya no te cierra lo que
 estabas mirando.
 
 ## Qué cambió fuera de este directorio
+- 2026-12-22: para **despegar cosas de la pantalla** (ver arriba):
+  `~/.local/bin/peel` y `~/.local/lib/peel`; en `hyprland.lua`, `Super+S`,
+  `Super+Alt+S`, la regla `despegada` para las ventanas con la etiqueta `peeled` y
+  `sin-anim-peel` para sus capas; `set-wallpaper.sh --ya-puesto SALIDA`; y en
+  `pokefetch` (`~/.zshrc`), la nota que dice qué animación está enseñando cada
+  terminal.
 - 2026-08-19: **fuera el último menú de rofi con tecla propia**. `Super+K` ya no
   llama a `~/.config/hypr/list_keybinds.sh`: abre Ajustes directamente en
   «Atajos» (`global, quickshell:keybinds`), que es la MISMA lista leída del

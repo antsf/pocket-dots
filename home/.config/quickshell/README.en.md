@@ -132,8 +132,9 @@ without it, one drag spawns a hundred processes.
   battery/UPower/CPU/RAM, network,
   bluetooth, pacman, swaync, caffeine, **and the notch's state machine**.
   Zero UI.
-- **`TopShell.qml`** — the single window: the notch shape, the mask, the bar
-  contents, fullscreen handling.
+- **`TopShell.qml`** — the single window: the mask, the bar contents, fullscreen
+  handling. The notch's shape is in **`NotchShape.qml`**, because the stickers
+  need a second one (see below).
 - **`NotchContent.qml`** — what you see inside the notch in each mode.
 - **`Config.qml`** (singleton) — persistent settings; what used to be baked-in
   constants.
@@ -141,7 +142,7 @@ without it, one drag spawns a hundred processes.
   `StyledText`, `PillButton`, `Card`.
 - **Design**: `Colors` (pywal + semantic), `Appearance` (tokens), `Icons`.
 - **Entrypoint**: `shell.qml` → `TopShell` + `SettingsWindow` + `MediaControls`
-  + `WallpaperPicker` + `WallpaperFx`. (The fullscreen `Overview` was retired on 6 Aug 2026: it
+  + `WallpaperPicker` + `WallpaperFx` + `Peel`. (The fullscreen `Overview` was retired on 6 Aug 2026: it
   is now a face of the notch, `OverviewPanel.qml`.) Autostart:
   `quickshell.service` (user unit, supervised; NOT `exec-once` any more). To
   restart the shell use `systemctl --user restart quickshell`, not `pkill`:
@@ -199,6 +200,87 @@ Wallpapers where the model cuts out something that is not a character (a
 bridge, a building) go in `~/.config/wallfx/sin-perfil`, one per line.
 Durations and curve in `motion-language.md`, step ESCENA.
 
+## Peeling things off the screen (`Peel.qml`)
+
+`Super+S` freezes the screen, and from then on everything on it is a sticker.
+What can be done with them is at the top of `Peel.qml`, and who is who among the
+fifteen files; here is why it is made like this.
+
+**The frozen screen is a picture.** `grim` takes it, and the windows go on
+living underneath. The same picture is what the eye looks at, what the stickers
+are cut out of and what comes off when somebody pulls at the wallpaper.
+
+**What is easy to know is not guessed.** The windows come from Hyprland. The
+characters in the wallpaper, from the outline `wallfx` has already cut out. The
+pokémon, from a note: `pokefetch` writes down which animation each terminal is
+showing (`$XDG_RUNTIME_DIR/pokefetch/pts-N`), and that animation is looked for in
+the picture, so the outline is the exact one and we know which frame it is on.
+Everything else is a question for MobileSAM (`scripts/peel-eye.py`), and the
+first questions are the ones closest to the pointer. When a sticker is taken, the
+model looks again from close by and the edge gets finer while it is on its way.
+
+**What was alive stays alive.** The sticker of a window is a live copy of it, and
+the real one, which carries the tag `peeled`, is out of sight and out of focus
+until the sticker is put away (rule `despegada`). The shell takes those tags off
+when it starts, so if it ever dies halfway no window stays hidden. The pokémon
+leaves its terminal, and goes back to it when its sticker is put away, if nothing
+has been written there since.
+
+**There are two layers.** What is stuck on the wallpaper goes behind the windows
+(`PeelDesk.qml`, Bottom layer) and the rest in front of them (`PeelWindow.qml`),
+where the pointer only stops where there is a sticker. What is stuck on a window
+goes with it, to another screen too. Hyprland does not say when a window is being
+dragged, so it is asked: once a second while there is anything stuck on one,
+twenty times if that is the window in use, and at every frame while it moves. And
+since by the time the answer is on the screen it is two frames old, the sticker
+is drawn where the window is going to be (`PeelFollow.qml`).
+
+**Tomorrow they are still there**: the ones on the wallpaper where they were, and
+the ones on a window on the first of its kind that opens. A window that was out
+of its place is back in it, and what was stuck on it stays on the wallpaper.
+
+**The notch is the album**, and not a window that looks like it. Its shape is in
+a file of its own (`NotchShape.qml`) because with the screen frozen the real one
+is under the picture, and a double that copies it frame by frame is drawn on top.
+`PeelState.qml` is all that the two know of each other: how much the notch opens
+when something comes near, and what size the album is.
+
+**The tablecloth** brings another wallpaper of `~/Pictures/wallpapers`. The eye
+picks it before anybody pulls, so that it is already there with the first crack.
+Then the shell calls `set-wallpaper.sh --ya-puesto OUTPUT`: on that screen awww
+puts it on with no transition, because the transition was the hand, and the
+palette follows as always.
+
+**How long it takes**, on the laptop this is made on (i5-1135G7, 1080p): the
+windows get their edge 60 ms after the key, and the pokémon after 200 ms, or 600
+if the eye was closed. With a sticker in the hand it goes at 60 fps. The eye
+opens with the first `Super+S`, takes about 700 MB, and closes after three
+minutes without use.
+
+`peel install` sets the eye up: a Python of its own (or the one of `wallfx`, if
+there is one) and the big half of MobileSAM, which is downloaded and checked. The
+small half is in the repo, because [it had to be changed to be fast
+enough](../../.local/lib/peel/README.md). It all runs on the processor and
+nothing leaves the machine.
+
+```
+~/.local/share/peel/      the models, and album/
+~/.local/state/peel/      what is stuck on each screen, for tomorrow
+~/.cache/peel/            what can be made again: it can be deleted
+$XDG_RUNTIME_DIR/peel/    the picture and the cuts, in memory
+```
+
+To try it without freezing your own screen, on virtual ones (`hyprctl output
+create headless`):
+
+```
+PEEL_ONLY=HEADLESS-2 qs -p ~/.config/quickshell/Peel.qml
+qs ipc -p ~/.config/quickshell/Peel.qml call peel toggle
+```
+
+That is `Peel.qml` on its own, with no notch and no shortcuts, and there the
+wallpaper of the rest of the desktop stays as it is.
+
 ## Division of responsibilities
 
 **Rule: every piece of data has ONE single place.** If something is in the
@@ -245,7 +327,8 @@ is completely empty:
 | `idle` | — | **just the time**, centred | 140 × **32** |
 
 Gestures: **vertical wheel** = volume · **horizontal wheel** = change workspace
-· **right-click** = play/pause · **click** = Control Centre.
+· **right-click** = play/pause · **click** = Control Centre · **middle-click** =
+the sticker album · **hold** = it swallows the stickers that are about.
 
 The horizontal wheel (6 Aug 2026, idea adapted from Tide-island) **accumulates**:
 a touchpad sends dozens of events per gesture, so without accumulating them a
@@ -271,7 +354,10 @@ unfolding just because the mouse went past it.
 
 **Current panels**: `MediaPanel.qml`, `LauncherPanel.qml`, `ControlPanel.qml`,
 `NetworkPanel.qml`, `PowerPanel.qml`, `BluetoothPanel.qml`, `OverviewPanel.qml`,
-`CalendarPanel.qml`, `GithubPanel.qml`.
+`CalendarPanel.qml`, `GithubPanel.qml`. And `PeelAlbum.qml`, the sticker album,
+which is the odd one out: its face is empty here, and what is on it is drawn by
+`PeelWindow.qml`, so that a sticker does not change windows between the page and
+the hand.
 
 #### The calendar (`CalendarPanel.qml`)
 
@@ -917,7 +1003,7 @@ firmware does not publish a field, its row is hidden or says “calculating”,
 without inventing a zero.
 
 ## Quick settings
-In `TopShell.qml`: `notchColor`, `sideMargin`, `flare`, `roundMax`, and
+In Settings › Appearance (`Config.qml`): `notchColor`, `sideMargin`, `flare`, `roundMax`, and
 `scrimAlpha` (0 by default = a 100 % transparent bar; raise it to ~0.35 if with
 very light wallpapers you cannot read the glyphs).
 In `ShellState.qml`: `bandH` and the sizes of each mode (`notchW` / `notchH`).
@@ -1209,7 +1295,8 @@ qs ipc call notch toggle
 notice: the shape changing is the confirmation) · `Super+A` (or `Super+,`)
 Settings · `Super+R` launcher · `Super+D` Control Centre · `Super+Shift+D`
 computer status · `Super+Shift+E` or the power key → power menu · `Super+W`
-hide/show everything · `Super+G` reload (`reload.sh`).
+hide/show everything · `Super+G` reload (`reload.sh`) · `Super+S` peel things
+off the screen · `Super+Alt+S` the sticker album (or a middle click on the notch).
 
 `Super+Shift+V` opens the launcher already in `#` (clipboard) and
 `Super+Alt+Space` in `>` (actions). The two modes that **already had one when
@@ -1235,6 +1322,11 @@ qs ipc call notch current      # which panel is open (empty if none)
 qs ipc call notch restore NAME    # reopen that panel
 qs ipc call notch btask confirm|display|authorize NAME CODE TYPED
 qs ipc call notch btclear      # remove the pairing face
+qs ipc call notch album        # open/close the sticker album
+qs ipc call peel toggle        # freeze the screen, or let it go
+qs ipc call peel pocket        # put everything that is stuck about into the album
+qs ipc call peel clear         # take it all down, without keeping it
+qs ipc call peel state         # what it is doing
 ```
 `btask`/`btclear` are not meant to be used by hand: they are called by
 `scripts/bt-agent.py` (see “Pairing over Bluetooth”). They are there to SEE the
@@ -1252,6 +1344,12 @@ freezing and gives it back at the end: taking a screenshot no longer closes what
 you were looking at.
 
 ## What changed outside this directory
+- 2026-12-22: for **peeling things off the screen** (see above):
+  `~/.local/bin/peel` and `~/.local/lib/peel`; in `hyprland.lua`, `Super+S`,
+  `Super+Alt+S`, the rule `despegada` for windows with the tag `peeled` and
+  `sin-anim-peel` for its layers; `set-wallpaper.sh --ya-puesto OUTPUT`; and in
+  `pokefetch` (`~/.zshrc`), the note that says which animation each terminal is
+  showing.
 - 2026-08-19: **out goes the last rofi menu with a key of its own**. `Super+K`
   no longer calls `~/.config/hypr/list_keybinds.sh`: it opens Settings straight
   on “Shortcuts” (`global, quickshell:keybinds`), which is the SAME list read

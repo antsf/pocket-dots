@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# =============================================================================
+# peel — things come off the screen like stickers (Super+S). The shell does the
+# peeling (Peel.qml); from here you can ask it for things, and set up its eye.
+#
+#   peel                  freeze the screen / let it go
+#   peel album            open the album, which is the notch (Super+Alt+S)
+#   peel pocket           put everything that is stuck about into the album
+#   peel clear            take it all down, without keeping it
+#   peel install          set up the eye
+#
+# THE EYE is peel-eye.py: it finds the things on the frozen screen and cuts them
+# out. It needs a Python with OpenCV and onnxruntime, in a venv of its own so
+# nothing of yours is touched, and MobileSAM (33 MB). If the wallpaper
+# transitions are already set up (`wallfx instalar`), their venv does and it is
+# not made twice; otherwise it takes about 450 MB, and uv gets Python 3.13 if it
+# has not got it. Nothing leaves the machine: the model runs on the CPU.
+#
+#   ~/.local/share/peel   the eye, and the pictures of the album
+#   ~/.local/state/peel   what is stuck on each screen
+#   ~/.cache/peel         what can be made again: it can be deleted
+#
+# Resumable and idempotent: what is already there and is right is left alone.
+# =============================================================================
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"          # ~, or home/ if it runs from the repo
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}/peel"
+EYE="$ROOT/.config/quickshell/scripts/peel-eye.py"
+# One commit and not a branch: what is downloaded is what was tested.
+MODELS="https://huggingface.co/Acly/MobileSAM/resolve/0d3b403339b4674a82493d5e97964dd78089ddc8"
+ENCODER_SHA=580f5fb648ea1062c0aabc26217aed56921985f03f0cbbd852bba81d760cc749
+
+. "$ROOT/.config/hypr/scripts/lang.sh" 2>/dev/null || tr_() { printf '%s' "$1"; }
+say() { printf 'peel: %s\n' "$1"; }
+die() { printf 'peel: %s\n' "$1" >&2; exit 1; }
+
+ask_shell() {
+    qs ipc call peel "$1" >/dev/null 2>&1 ||
+        die "$(tr_ 'el shell no contesta. ¿Está en marcha quickshell?' \
+                   'the shell does not answer. Is quickshell running?' \
+                   'la shell non risponde. È in esecuzione quickshell?')"
+}
+
+# Has that Python got what the eye imports? (imreadanimation came with OpenCV 4.11)
+good() { [ -x "$1" ] && "$1" -c 'import cv2, numpy, onnxruntime; cv2.imreadanimation' >/dev/null 2>&1; }
+
+install_eye() {
+    local py="$DATA/venv/bin/python" encoder="$DATA/models/encoder.onnx" theirs="$HOME/.local/share/wallfx/venv"
+    [ -r "$EYE" ] || die "$(tr_ "falta $EYE" "$EYE is missing" "manca $EYE")"
+    [ -r "$ROOT/.local/lib/peel/decoder.onnx" ] || die "$(tr_ "falta ~/.local/lib/peel/decoder.onnx" "~/.local/lib/peel/decoder.onnx is missing" "manca ~/.local/lib/peel/decoder.onnx")"
+    mkdir -p "$DATA/models"
+
+    # 1. the Python
+    if good "$py"; then
+        say "$(tr_ 'el Python ya está' 'the Python is already there' 'il Python c'\''è già')"
+    elif good "$theirs/bin/python"; then
+        rm -rf "$DATA/venv"
+        ln -s "$theirs" "$DATA/venv"
+        say "$(tr_ 'usa el mismo Python que las transiciones de fondo' 'it uses the same Python as the wallpaper transitions' 'usa lo stesso Python delle transizioni di sfondo')"
+    else
+        command -v uv >/dev/null 2>&1 || die "$(tr_ 'hace falta uv (sudo pacman -S uv)' 'uv is needed (sudo pacman -S uv)' 'uv è necessario (sudo pacman -S uv)')"
+        say "$(tr_ 'preparando su Python (unos 450 MB, solo esta vez)…' 'setting up its Python (about 450 MB, only this once)…' 'preparo il suo Python (circa 450 MB, solo questa volta)…')"
+        trap 'rm -rf "$DATA/venv"' EXIT                       # half of one is worse than none
+        rm -rf "$DATA/venv"
+        # The version is fixed: a new Python takes months to have onnxruntime.
+        # onnxruntime-openvino is onnxruntime plus OpenVINO: on the CPU, twice as fast and half the memory.
+        uv venv -q --python 3.13 "$DATA/venv" &&
+            uv pip install -q --python "$py" numpy opencv-python-headless onnxruntime-openvino &&
+            good "$py" || die "$(tr_ 'no se ha podido preparar su Python' 'its Python could not be set up' 'non è stato possibile preparare il suo Python')"
+        trap - EXIT
+    fi
+
+    # 2. the model: the big half is downloaded, the small one comes with the rice
+    right() { printf '%s  %s\n' "$ENCODER_SHA" "$1" | sha256sum -c --status 2>/dev/null; }
+    if right "$encoder"; then
+        say "$(tr_ 'el modelo ya está' 'the model is already there' 'il modello c'\''è già')"
+    else
+        say "$(tr_ 'bajando MobileSAM (28 MB)…' 'downloading MobileSAM (28 MB)…' 'scarico MobileSAM (28 MB)…')"
+        curl -fsSL --retry 2 -o "$encoder.part" "$MODELS/mobile_sam_image_encoder.onnx" && right "$encoder.part" ||
+            { rm -f "$encoder.part"; die "$(tr_ 'no se ha podido bajar el modelo, o no ha llegado entero' 'the model could not be downloaded, or it did not arrive whole' 'non è stato possibile scaricare il modello, o non è arrivato intero')"; }
+        mv -f "$encoder.part" "$encoder"
+    fi
+    ln -sfn "$ROOT/.local/lib/peel/decoder.onnx" "$DATA/models/decoder.onnx"
+
+    # 3. open it once: that proves it works, and OpenVINO keeps what it compiles, so the first Super+S does not wait for it
+    [ "$("$py" "$EYE" encode </dev/null 2>/dev/null | tr -d '\0')" = 1 ] ||
+        die "$(tr_ 'está todo, pero el modelo no se abre:' 'everything is there, but the model does not open:' 'c'\''è tutto, ma il modello non si apre:') $py $EYE encode"
+    say "$(tr_ 'listo. Super+S y coge cualquier cosa de la pantalla' 'done. Super+S, and take anything off the screen' 'fatto. Super+S e prendi qualsiasi cosa dallo schermo')"
+}
+
+case "${1:-toggle}" in
+    toggle|album|pocket|clear|stop) ask_shell "${1:-toggle}" ;;
+    state)                          qs ipc call peel state ;;
+    install|instalar|installa)      install_eye ;;
+    -h|--help|help)                 sed -n '3,23p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) die "$(tr_ "no conozco «$1»" "unknown command '$1'" "comando sconosciuto '$1'") (peel [album|pocket|clear|install])" ;;
+esac

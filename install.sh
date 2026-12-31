@@ -1715,29 +1715,69 @@ drop_power_conflicts() {
     left_out "${out[*]} left out: this machine already manages power with $other, and two power managers undo each other"
 }
 
+# The names, out of $@, that the AUR has: one per line. Fails (status 1) when
+# it cannot tell -- no network, the AUR down, an answer it does not understand
+# -- and then nothing should be taken out of a list.
+#
+# It asks the AUR's own API and not the helper, because yay -Si cannot be read
+# for this. It prints "No AUR package found for x" also when the AUR did not
+# answer at all. And when a name on the list is one the repos only PROVIDE, it
+# hands it to pacman -Si, that fails, and yay stops before printing anything
+# from the AUR: on CachyOS, whose repo has vesktop-bin providing vesktop, 21 of
+# the 23 packages were left out of the install (issue #5). curl is always
+# there: pacman depends on it.
+aur_has() {
+    local i p out n names args=()
+    for ((i = 1; i <= $#; i += 100)); do
+        args=()
+        for p in "${@:i:100}"; do args+=(--data-urlencode "arg[]=$p"); done
+        out="$(curl -fsS --max-time 30 -G "https://aur.archlinux.org/rpc/v5/info" "${args[@]}" 2>/dev/null)" \
+            || return 1
+        # Its own errors come as a 200 with no results and "type":"error".
+        [[ "$out" == *'"type":"multiinfo"'* ]] || return 1
+        n="$(grep -o '"resultcount":[0-9]*' <<<"$out" | head -1 | cut -d: -f2)"
+        names="$(grep -o '"Name":"[^"]*"' <<<"$out" | cut -d'"' -f4)"
+        # Only an answer whose count matches the names read out of it.
+        [ -n "$n" ] && [ "$n" -eq "$(grep -c . <<<"$names")" ] || return 1
+        [ -z "$names" ] || printf '%s\n' "$names"
+    done
+}
+
 # Takes out of the array named $1 the names the repos -- or the AUR, with $2 =
 # yay or paru -- do not have, saying each one. pacman refuses a whole
 # transaction over one "target not found": a single package renamed upstream
 # stopped a fresh install dead, and on a re-run it quietly kept every package
-# added to the list since then from going in. It fails open: when nothing at
-# all could be looked up (no databases, the AUR down), the list stays as it was
-# and pacman gets to say why.
+# added to the list since then from going in. Being left out is not a one-run
+# thing either: the baseline then counts the package as one you removed, and
+# update.sh never puts it back. So it fails open: when nothing at all could be
+# looked up (no databases, the AUR down), the list stays as it was and pacman
+# or the helper gets to say why.
 drop_unknown() {
     local -n unk_ref="$1"
-    local tool="$2" kept=() p name
+    local tool="$2" kept=() rest=() p name names
     local -A found=()
     [ ${#unk_ref[@]} -gt 0 ] || return 0
+    # The repos, from the local databases. pacman lists every package it does
+    # find even when another name on the list is missing.
     while IFS='|' read -r name _; do
         [ -n "$name" ] && found[$name]=1
-    done < <(c_locale "$tool" -Si -- "${unk_ref[@]}" 2>/dev/null | pkg_info_table)
+    done < <(c_locale pacman -Si -- "${unk_ref[@]}" 2>/dev/null | pkg_info_table)
+    # On the AUR list, what the repos do not have is asked of the AUR itself.
+    if [ "$tool" != pacman ]; then
+        for p in "${unk_ref[@]}"; do [ -n "${found[$p]:-}" ] || rest+=("$p"); done
+        names="$(aur_has "${rest[@]}")" || return 0
+        while IFS= read -r name; do
+            [ -n "$name" ] && found[$name]=1
+        done <<<"$names"
+    fi
     [ ${#found[@]} -gt 0 ] || return 0
     for p in "${unk_ref[@]}"; do
         if [ -n "${found[$p]:-}" ]; then kept+=("$p"); continue; fi
-        # Not a package by that name, but maybe still something pacman
-        # resolves: a name another package provides, or a group.
-        if [ "$tool" = pacman ] \
-           && { pacman -Sp --noconfirm --print-format %n -- "$p" >/dev/null 2>&1 \
-                || pacman -Sg -- "$p" >/dev/null 2>&1; }; then
+        # Not a package by that name, but maybe still something pacman -- and
+        # so yay or paru -- resolves: a name another package provides, or a
+        # group.
+        if pacman -Sp --noconfirm --print-format %n -- "$p" >/dev/null 2>&1 \
+           || pacman -Sg -- "$p" >/dev/null 2>&1; then
             kept+=("$p"); continue
         fi
         left_out "$p is left out: $tool cannot find a package by that name (renamed, or dropped from the repos)"
@@ -1748,7 +1788,7 @@ drop_unknown() {
 # Takes out of the array named $1 every package that could only go in by
 # removing one already on this system, says which one it ran into, and keeps
 # what is installed. The rest of the arguments are the command that describes
-# packages, `pacman -Si` or `yay -Si`, called ONCE for all of them.
+# packages, `pacman -Si` or `yay -Si --aur`, called ONCE for all of them.
 #
 # Without this, one collision costs the whole list. A report from Omarchy, an
 # Arch-based Hyprland distro that ships `tldr`: pacman.txt asked for `tealdeer`,
@@ -2226,7 +2266,9 @@ install_aur() {
         fi
     fi
     drop_unknown todo "$helper"
-    drop_conflicting todo "$helper" -Si
+    # --aur, or one name the repos only provide blanks yay's whole answer (see
+    # aur_has) and no conflict is ever seen.
+    drop_conflicting todo "$helper" -Si --aur
     [ ${#todo[@]} -gt 0 ] || return 0
 
     if [ "$DRY" = 1 ]; then
@@ -3728,6 +3770,30 @@ phase_final() {
             ok "pokemon sprites: $sprites animated in ~/.cache/pokeanim"
         else
             skip "skipped; run 'poke-sprites' whenever you like, it resumes"
+        fi
+    fi
+
+    # The eye of the stickers: what finds the things on the frozen screen.
+    # Without it Super+S only says what to run. It is offered and not done
+    # quietly because of its Python, ~450 MB unless the wallpaper transitions
+    # have already brought theirs.
+    local eye="${XDG_DATA_HOME:-$HOME/.local/share}/peel"
+    if [ -s "$eye/models/encoder.onnx" ] && [ -x "$eye/venv/bin/python" ]; then
+        skip "the eye of the stickers is already set up"
+    elif [ ! -x "$HOME/.local/bin/peel" ]; then
+        warn "peel is missing; run the 'config' phase first"
+    elif [ "$DRY" = 1 ]; then
+        skip "would offer to set up the eye of the stickers (28 MB, and ~450 MB of Python if there is none)"
+    else
+        warn "Super+S peels things off the screen; the eye that finds them is 28 MB, and ~450 MB of Python if there is none"
+        if ask "set it up now?"; then
+            if "$HOME/.local/bin/peel" install 2>&1 | sed 's/^/       /'; then
+                ok "the eye of the stickers is set up"
+            else
+                warn "it could not be set up; run 'peel install' to see why, it goes on where it left off"
+            fi
+        else
+            skip "skipped; run 'peel install' whenever you like"
         fi
     fi
 

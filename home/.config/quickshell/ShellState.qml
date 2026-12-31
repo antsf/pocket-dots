@@ -38,7 +38,7 @@ Singleton {
     // The notch is the desktop's entry point: panels unfold from it.
     // "" = none. Adding a new one = one more value here, its size in
     // notchW/notchH, and its layer in NotchContent.qml.
-    property string panel: ""     // "" | "control" | "system" | "launcher" | "power" | "network" | "bluetooth" | "overview" | "calendar" | "github" | "poke"
+    property string panel: ""     // "" | "control" | "system" | "launcher" | "power" | "network" | "bluetooth" | "overview" | "calendar" | "github" | "poke" | "album"
     readonly property bool open: panel !== ""
 
     // The edge-revealed organiser is independent of the notch and remembers
@@ -161,6 +161,9 @@ Singleton {
         // is in front.
         if (root.panel !== "" && kind !== "toast")
             return;
+        // With the screen frozen (Peel.qml) the notch is under the picture.
+        if (PeelState.on)
+            return;
         root.activity = kind;
         // "ws" lasts less than the rest on purpose: it is not information you
         // have to read, it is the receipt of a gesture you have just made.
@@ -254,6 +257,7 @@ Singleton {
         // creatures and at that width seven fit per row, so on a big monitor
         // half the screen was wasted on extra scrolling.
         : mode === "poke" ? root.pokeW
+        : mode === "album" ? PeelState.albumW(root.focusedMon)     // as long as its row of stickers
         : mode === "evo" || mode === "shiny" ? 520
         : mode === "notif" ? 430
         : mode === "toast" ? 330
@@ -368,7 +372,7 @@ Singleton {
     // so adding a panel face does not rely on remembering.
     readonly property var carasDePanel: ["launcher", "btpair", "overview", "control", "system",
                                          "network", "bluetooth", "power", "calendar", "github",
-                                         "poke", "evo", "shiny"]
+                                         "poke", "album", "evo", "shiny"]
     readonly property int notchGapDeCara: root.carasDePanel.indexOf(root.mode) >= 0 ? root.notchTopGap : 0
 
     readonly property int notchH: root.notchBaseH + root.notchGapDeCara
@@ -383,6 +387,7 @@ Singleton {
         : mode === "calendar" ? 320
         : mode === "github" ? 318
         : mode === "poke" ? root.pokeTeamH
+        : mode === "album" ? PeelState.albumH
         : mode === "evo" || mode === "shiny" ? 168
         : mode === "notif" ? 66
         : mode === "toast" ? 44
@@ -2072,8 +2077,8 @@ Singleton {
                         texto = Object.keys(tope).map(q => q + " ↑" + tope[q]).join(" · ");
                     }
                     if (texto) {
-                        // if a ceremony is under way, the toast waits its turn
-                        if (root.pokeEvo)
+                        // if a ceremony is under way, or the screen is frozen, the toast waits its turn
+                        if (root.pokeEvo || PeelState.on)
                             root.pokeAvisoPendiente = texto;
                         else
                             root.toast(Icons.pokeball, texto);
@@ -2134,6 +2139,12 @@ Singleton {
     }
 
     function pokeEvoSiguiente(): void {
+        // With the screen frozen (Peel.qml) the notch is under the picture:
+        // everything waits, and when it comes back this is called again.
+        if (PeelState.on) {
+            root.pokeEvo = null;
+            return;
+        }
         if (root.pokeEvoCola.length === 0) {
             root.pokeEvo = null;
             // no ceremony any more: now the small print fits
@@ -2163,6 +2174,13 @@ Singleton {
             return;
         root.pokeEvo = root.pokeEvoCola.shift();
         root.flash(root.pokeEvo.tipo === "shiny" ? "shiny" : "evo");
+    }
+    Connections {
+        target: PeelState
+        function onOnChanged() {
+            if (!PeelState.on && !root.pokeEvo && (root.pokeEvoCola.length > 0 || root.pokeAvisoPendiente))
+                root.pokeEvoSiguiente();
+        }
     }
 
     // The orders that change the team. All of them re-read when done: the file is
@@ -2697,6 +2715,12 @@ Singleton {
         { kind: "cmd", id: "pick", icon: Icons.eyedropper, name: I18n.tr("Cuentagotas de color"),
           desc: I18n.tr("Copia el color del píxel"),
           keys: "color picker cuentagotas hex pipeta colour eyedropper dropper pixel" },
+        { kind: "cmd", id: "peel", icon: Icons.peel, name: I18n.tr("Despegar de la pantalla"),
+          desc: I18n.tr("Coge cualquier cosa como una pegatina"),
+          keys: "peel sticker pegatina despegar coger arrancar recortar cut out stickers" },
+        { kind: "cmd", id: "album", icon: Icons.album, name: I18n.tr("Álbum de pegatinas"),
+          desc: I18n.tr("Lo que has guardado en el notch"),
+          keys: "album pegatinas guardadas stickers saved" },
         { kind: "cmd", id: "ocr", icon: Icons.ocr, name: I18n.tr("OCR: extraer texto"),
           desc: I18n.tr("Texto de una zona de pantalla"),
           keys: "ocr texto reconocer leer imagen text recognise extract image" },
@@ -2765,6 +2789,7 @@ Singleton {
         case "overview": Hyprland.refreshToplevels(); root.panel = "overview"; return;
         case "stage":    root.closePanel(); root.toggleStage(); return;
         case "system":   root.panel = "system"; return;
+        case "album":    root.panel = "album"; return;
         case "settings": root.closePanel(); root.settingsOpen = true; return;
         case "keys":     root.closePanel(); root.openSettingsAt("keys"); return;
         case "reading":
@@ -2799,6 +2824,7 @@ Singleton {
         // window, not a notch panel, and it only opens through its global
         // shortcut. It is the same call the Settings › Appearance button uses.
         case "wall":  Hyprland.dispatch('hl.dsp.global("quickshell:wallpaper")'); break;
+        case "peel":  Hyprland.dispatch('hl.dsp.global("quickshell:peel")'); break;
         }
     }
 

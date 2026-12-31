@@ -613,6 +613,8 @@ hl.bind(mainMod .. " + SHIFT + E", hl.dsp.global("quickshell:power"))      -- po
 -- Under the same key as the popup pokémon (Super+O), so all the pokémon
 -- things stay together: O brings one onto the screen, SHIFT+O opens the team.
 hl.bind(mainMod .. " + SHIFT + O", hl.dsp.global("quickshell:poke"))       -- pokémon team
+hl.bind(mainMod .. " + S",         hl.dsp.global("quickshell:peel"))       -- peel things off the screen
+hl.bind(mainMod .. " + ALT + S",   hl.dsp.global("quickshell:album"))      -- what has been peeled: the album in the notch
 hl.bind(mainMod .. " + comma",     hl.dsp.global("quickshell:settings"))   -- Settings (like Cmd+, on macOS)
 hl.bind(mainMod .. " + A",         hl.dsp.global("quickshell:settings"))   -- alias of Super+,
 -- Super+K used to open ~/.config/hypr/list_keybinds.sh: a rofi that parsed
@@ -782,6 +784,17 @@ hl.window_rule({
     no_shadow = true,
 })
 
+-- A window that has been peeled off the screen (Peel.qml) is in the sticker, that
+-- goes on showing it live: the real one keeps out of sight until the sticker is
+-- put away. The shell puts the tag on and takes it off; without it, the window is
+-- exactly as it was.
+hl.window_rule({
+    name     = "despegada",
+    match    = { tag = "peeled" },
+    opacity  = "0.0 override 0.0 override",
+    no_focus = true,
+})
+
 -- --- Law 9: one animation, one owner ---
 -- The compositor animates surfaces that APPEAR; the app animates what is inside.
 --
@@ -832,6 +845,15 @@ hl.layer_rule({
 hl.layer_rule({
     name    = "sin-anim-wallfx",
     match   = { namespace = "^(quickshell:wallfx)$" },
+    no_anim = true,
+})
+
+-- peel: the frozen screen, and the stickers behind the windows (Peel.qml). They
+-- come out right on top of what they are a picture of, so a fade would be seen
+-- as a flicker.
+hl.layer_rule({
+    name    = "sin-anim-peel",
+    match   = { namespace = "^(quickshell:peel(-desk)?)$" },
     no_anim = true,
 })
 
